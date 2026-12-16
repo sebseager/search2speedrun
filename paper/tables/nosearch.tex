@@ -1,0 +1,14 @@
+% Written by analysis/make_appendix_tables.py. Do not edit by hand.
+\begin{tabular}{@{}lc rrr r rrr@{}}
+\toprule
+ & \multicolumn{4}{c}{PPO without a search} & Slow-clear & \multicolumn{3}{c}{Ours} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-6}\cmidrule(lr){7-9}
+Level & policies that cleared & share & time & fpc & fpc & share & time & fpc \\
+\midrule
+2-2 & 5 of 5 & 0.98 & 1,691 & 1,690 & 1,859 & 0.95 & 1,592 & 1,641 \\
+3-2 & 1 of 5 & 0.12 & 2,060 & $\infty$ & 2,365 & 0.44 & 1,827 & 2,783 \\
+4-2 & 0 of 5 & 0.00 & -- & $\infty$ & 3,828 & 0.59 & 2,922 & 4,179 \\
+1-3 & 5 of 5 & 0.99 & 1,711 & 1,717 & 1,720 & 0.99 & 1,592 & 1,616 \\
+3-3 & 0 of 5 & 0.00 & -- & $\infty$ & 2,534 & 0.64 & 2,024 & 2,268 \\
+\bottomrule
+\end{tabular}

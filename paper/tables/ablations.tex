@@ -1,0 +1,50 @@
+% Written by analysis/make_appendix_tables.py. Do not edit by hand.
+\begin{tabular}{@{}llrrrrc@{}}
+\toprule
+Level & Arm & $n$ & Clear time & Clear share & fpc & fpc ratio to reference \\
+\midrule
+1-2 & Ours & 5 & 1,493 & 0.96 & 1,559 & 1 (reference) \\
+1-2 & \quad without table & 5 vs.\ 5 & 1,483 & 0.97 & 1,522 & 0.98 (0.94--1.03) \\
+1-2 & \quad without fast-clear restarts & 5 vs.\ 5 & 1,582 & 0.98 & 1,584 & 1.02 (0.95--1.12) \\
+1-2 & \quad without gate & 5 vs.\ 5 & 1,487 & 0.96 & 1,552 & 1.00 (0.94--1.05) \\
+1-2 & \quad without self-imitation & 5 vs.\ 5 & 1,535 & 0.99 & 1,540 & 0.99 (0.95--1.03) \\
+1-2 & Fast-clear baseline & 5 & 1,480 & 0.95 & 1,523 & 1 (reference) \\
+1-2 & \quad without restarts & 5 vs.\ 5 & 1,496 & 0.98 & 1,520 & 1.00 (0.96--1.03) \\
+\addlinespace[2pt]
+2-1 & Ours & 5 & 1,772 & 0.93 & 1,832 & 1 (reference) \\
+2-1 & \quad without table & 5 vs.\ 5 & 1,822 & 0.95 & 1,874 & 1.02 (0.87--1.08) \\
+2-1 & \quad without fast-clear restarts & 5 vs.\ 5 & 1,947 & 0.97 & 1,968 & 1.07 (0.92--1.18) \\
+2-1 & \quad without gate & 5 vs.\ 5 & 1,807 & 0.97 & 1,840 & 1.00 (0.85--1.04) \\
+2-1 & \quad without self-imitation & 5 vs.\ 5 & 1,833 & 0.95 & 1,880 & 1.03 (0.88--1.10) \\
+2-1 & Fast-clear baseline & 5 & 1,772 & 0.89 & 1,918 & 1 (reference) \\
+2-1 & \quad without restarts & 5 vs.\ 5 & 1,779 & 0.85 & 1,958 & 1.02 (0.91--1.17) \\
+\addlinespace[2pt]
+3-1 & Ours & 5 & 3,742 & 0.16 & $\infty$ & 1 (reference) \\
+3-1 & \quad without fast-clear restarts & 5 vs.\ 5 & 3,734 & 0.31 & $\infty$ & -- \\
+3-1 & Fast-clear baseline & 5 & -- & 0.00 & $\infty$ & -- \\
+\addlinespace[2pt]
+4-1 & Ours & 10 & 3,143 & 0.70 & 4,062 & 1 (reference) \\
+4-1 & \quad without table & 5 vs.\ 10 & 3,146 & 0.80 & 3,855 & 0.95 (0.79--1.07) \\
+4-1 & \quad without fast-clear restarts & 5 vs.\ 10 & 3,262 & 0.57 & 4,424 & 1.09 (0.83--$\infty$) \\
+4-1 & \quad without gate & 5 vs.\ 10 & 3,122 & 0.62 & 4,691 & 1.16 (0.89--1.44) \\
+4-1 & \quad without self-imitation & 5 vs.\ 10 & -- & 0.00 & $\infty$ & $\infty$ ($\infty$--$\infty$) \\
+4-1 & Fast-clear baseline & 10 & 3,110 & 0.62 & 4,444 & 1 (reference) \\
+4-1 & \quad without restarts & 5 vs.\ 10 & 3,094 & 0.13 & $\infty$ & $\infty$ (1.04--$\infty$) \\
+\addlinespace[2pt]
+3-2 & Ours & 10 & 1,827 & 0.44 & 2,783 & 1 (reference) \\
+3-2 & \quad without table & 5 vs.\ 10 & 1,818 & 0.45 & 2,675 & 0.96 (0.84--1.19) \\
+3-2 & \quad without fast-clear restarts & 5 vs.\ 10 & 2,115 & 0.81 & 2,341 & 0.84 (0.72--1.06) \\
+3-2 & \quad without gate & 5 vs.\ 10 & 1,822 & 0.36 & 3,273 & 1.18 (0.89--1.53) \\
+3-2 & \quad without self-imitation & 5 vs.\ 10 & 1,918 & 0.34 & 3,193 & 1.15 (0.84--2.98) \\
+3-2 & Fast-clear baseline & 10 & 1,830 & 0.37 & 3,058 & 1 (reference) \\
+3-2 & \quad without restarts & 5 vs.\ 10 & 1,800 & 0.37 & 2,955 & 0.97 (0.71--$\infty$) \\
+\addlinespace[2pt]
+4-2 & Ours & 10 & 2,922 & 0.59 & 4,179 & 1 (reference) \\
+4-2 & \quad without table & 5 vs.\ 10 & 2,882 & 0.64 & 3,885 & 0.93 (0.69--1.66) \\
+4-2 & \quad without fast-clear restarts & 5 vs.\ 10 & 3,135 & 0.52 & 4,732 & 1.13 (0.73--$\infty$) \\
+4-2 & \quad without gate & 5 vs.\ 10 & 2,896 & 0.46 & 5,884 & 1.41 (0.71--2.56) \\
+4-2 & \quad without self-imitation & 5 vs.\ 10 & -- & 0.00 & $\infty$ & $\infty$ ($\infty$--$\infty$) \\
+4-2 & Fast-clear baseline & 10 & 2,881 & 0.54 & 4,485 & 1 (reference) \\
+4-2 & \quad without restarts & 5 vs.\ 10 & 2,855 & 0.42 & 4,463 & 0.99 (0.71--5.04) \\
+\bottomrule
+\end{tabular}

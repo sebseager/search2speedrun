@@ -1,0 +1,325 @@
+\appendix
+\onecolumn
+
+\section{Environment}
+\label{app:env}
+
+\textbf{Observation.} The observation has two parts. The first is a $4 \times 16 \times 20$ array of tile
+indices: the background tiles and sprites of the visible playfield, at the current and the previous step.
+The second is a vector of 21 numbers: Mario's screen position (2), the fine scroll, the jump state (2 flags),
+the jump speed, the jump-held counter, the on-ground flag, Mario's size, his horizontal progress and vertical
+motion over the last step, the share of the frame cap used, a constant, and a one-hot code of the policy's
+previous action (8).
+
+\textbf{Actions.} The eight actions are button combinations, each held for four frames: none, right,
+right+B (run), right+A (jump), right+B+A (running jump), A (jump in place), left, and left+A (jump left).
+The down button is excluded, so the policy cannot crouch or enter pipes.
+
+\textbf{Episode end and frame cap.} An episode ends in a clear when Mario reaches either exit door or,
+on a boss level, passes the boss. A death, the game's own time-up, and the frame cap count as failures.
+The cap is 4,000 frames on 1-1 and scales with the level's length: 3,726 (1-2 and 2-2), 3,978 (1-3 and 3-3),
+4,271 (2-1 and 3-2), 5,360 (4-2), and 6,177 (4-1). Level 3-1 has a cap of 9,600 frames in every arm, because
+the plain search's clears there take 5,700 to 6,626 frames.
+
+\textbf{Start states and the TAS.} Mario starts small, except on 2-1 and 2-2, where the saved start state
+has him as Super Mario. The start states of 1-2, 2-1, and 2-2 come from the movie file of a full-game TAS
+\citep{mugg2012tas}. The other start states are produced with the emulator's level select. Times are compared
+with the TAS only on those three levels, where both start from the same state. The ROM is the World release,
+version 1.0. The TAS was made on version 1.1 and replays in sync on version 1.0 through level 2-2.
+
+\section{Search}
+\label{app:search}
+
+\begin{algorithm}[h]
+  \caption{The two-phase method for one level.}
+  \label{alg:method}
+  \begin{algorithmic}[1]
+    \STATE \textbf{Phase 1: speed-directed search (no sticky actions)}
+    \STATE archive $\mathcal{A} \leftarrow \{\text{start cell}\}$; \ $T^{*} \leftarrow \infty$; \ $h \leftarrow \emptyset$
+    \WHILE{frames used $<$ 100~M}
+    \STATE choose a cell of $\mathcal{A}$ that satisfies \cref{eq:bound}; replay its sequence
+    \FOR{up to 64 steps}
+    \STATE $a \leftarrow$ a draw from the prior with probability $q$, else the last action or a uniform draw
+    \STATE step the emulator; \textbf{break} if \cref{eq:bound} is violated
+    \IF{Mario is not in mid-air \textbf{and} the sequence is the fastest to its cell}
+    \STATE store the sequence in $\mathcal{A}$
+    \ENDIF
+    \IF{the goal is reached}
+    \STATE update $T^{*}$ and $h$; \textbf{break}
+    \ENDIF
+    \ENDFOR
+    \ENDWHILE
+    \STATE \textbf{return} first clear, fastest clear, $h$
+    \STATE \textbf{Phase 2: PPO under 25\% sticky actions}
+    \STATE $\pi, V \leftarrow$ pretrained network; \ $\mathcal{B} \leftarrow \{\text{first clear}\}$
+    \WHILE{frames used $<$ 40~M}
+    \STATE collect episodes with $\pi$, half from the level start and half from saved states of the two clears
+    \STATE $r \leftarrow r + \gamma^{k}\phi(s') - \phi(s)$
+    \STATE update $\pi, V$ with PPO
+    \STATE $c \leftarrow$ clear share of the last 100 level-start episodes
+    \IF{$w(c) > 0$}
+    \STATE add to $\mathcal{B}$ each new clear that is faster than a stored one
+    \STATE take four gradient steps on $w(c)\,L_{\mathrm{SIL}}$ (\cref{eq:sil,eq:gate})
+    \ENDIF
+    \ENDWHILE
+    \STATE \textbf{return} $\pi$
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{table}[h]
+  \caption{Search settings beyond those of \cref{alg:method}.}
+  \label{tab:search}
+  \centering\small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Setting                            & Value                                                                                                       \\
+    \midrule
+    Cell                               & (level $x$, screen $y$) in 16-pixel bins, and Mario's size (small or not)                                   \\
+    Action choice                      & with probability $q$ a draw from the prior; otherwise the last action again with                            \\
+                                       & probability $p$, else a uniform draw. Per iteration, $q \in \{0, 0.5, 0.9\}$ and $p \in \{0.8, 0.9, 0.97\}$ \\
+    Cell choice before the first clear & weight $1/\sqrt{n+1}$ for a cell chosen $n$ times; with probability 0.5, only                               \\
+                                       & cells in the furthest 10\% of the reached range                                                             \\
+    Cell choice after the first clear  & only cells that satisfy \cref{eq:bound}. With probability 0.5, a cell that is new or improved               \\
+                                       & since the first clear (each at most twice by this rule). Otherwise, with probability                        \\
+                                       & 0.5, a cell in a 64-pixel stretch drawn in proportion to its time lost against top speed                    \\
+    Budget                             & 100~M emulator frames, replays included                                                                     \\
+    Parallelism                        & 16 workers, rounds of 32 iterations                                                                         \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Action prior.} The prior is one distribution over the eight actions: the mean of the greedy action
+frequencies of three plain PPO policies trained on the five development levels. It puts 0.47 on right+B,
+0.50 on right+B+A, and 0.03 on the other six actions. This prior is used on 1-1, 1-2, and the held-out
+levels. The searches on 2-1, 3-1, and 4-1 use frequencies of the same kind, measured from policies that were
+not trained on the searched level.
+
+\textbf{Outputs and seeds.} The first clear is the best clear at the end of the round in which a clear is
+first found. The fastest clear and the table are those of the search at 100~M frames. Learner seed $s$ uses
+search seed $s \bmod 3$ on development levels and $s \bmod 5$ on held-out levels, in every arm.
+
+\textbf{Plain search (slow-clear baseline).} The plain search uses the same cells, exploration length,
+repeat probabilities, and cell choice before the first clear. It omits the prior ($q = 0$), the rules used
+after the first clear, and the table. It also stores sequences that end in mid-air. It runs for 200~M frames,
+and its best clear at the end is the baseline's demonstration.
+
+\textbf{Search outputs.} \Cref{tab:searchout} compares the clears at the median over a level's searches.
+Our search's clear at 10~M frames is shorter than the plain search's clear at 200~M frames on all
+\val{srch-10m-shorter} of the \val{srch-10m-levels} levels with a 10~M record. Our first clear is shorter on
+all \val{srch-first-shorter} levels. The ranges over searches overlap on \val{srch-first-overlap} for the
+first clear and on \val{srch-10m-overlap} at 10~M frames.
+
+\textbf{The frame count of SpeedrunBench.} SpeedrunBench \citep{fujinuma2026speedrunbench} counts
+frames from the press of START on the title screen until the game loads level 1-2. After Mario
+reaches the exit of 1-1, the game tallies the remaining time at one frame per timer unit. For a
+clear through the lower exit without a death, the count therefore equals the clear's length, plus
+the timer value at the goal, plus a constant of 357 frames. This conversion reproduces the published
+scores of the benchmark's released sequences. The policies' median clear is converted with the timer
+value of the search clears nearest to it in length.
+
+\begin{table}[h]
+  \caption{Lengths of the clears found by the searches, in frames: the median over a level's searches,
+    with the range in parentheses. The columns give the first clear of our search, its fastest clear at
+    10~M and at 100~M frames, and the best clear of the plain search at 200~M frames. The last column
+    is the in-level time of the TAS \citep{mugg2012tas} on the
+    levels where it starts from the same state as the searches.}
+  \label{tab:searchout}
+  \centering\small
+  \input{tables/search}
+\end{table}
+
+\section{Learner}
+\label{app:learner}
+
+\begin{table}[h]
+  \caption{PPO settings, the same in every arm and in pretraining (which runs for 160~M frames). Rewards are
+    summed over the four frames of a decision, which is discounted by $0.9995^4$. GAE stands for
+    generalized advantage estimation.}
+  \label{tab:ppo}
+  \centering\small
+  \begin{tabular}{@{}ll@{\hskip 2em}ll@{}}
+    \toprule
+    Setting                 & Value                                   & Setting             & Value             \\
+    \midrule
+    Environments            & 80                                      & Discount            & 0.9995 per frame  \\
+    Steps per update        & 128 per environment                     & GAE $\lambda$       & 0.95 per decision \\
+    Minibatches, epochs     & 4, 4                                    & Clip range          & 0.2               \\
+    Learning rate           & $2.5 \times 10^{-4}$, linear decay to 0 & Entropy coefficient & 0.01              \\
+    Optimizer               & Adam ($\epsilon = 10^{-5}$)             & Value coefficient   & 0.5               \\
+    Gradient clip           & 0.5 (global norm)                       & Training frames     & 40~M              \\
+    Advantage normalization & per minibatch                           & Value-loss clipping & none              \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Network.} Tile indices pass through an embedding of size 8, with one table for background tiles and
+one for sprites. The result has 32 channels over $16 \times 20$. Three $3 \times 3$ convolutions follow, with
+32, 64, and 64 channels and strides of 1, 2, and 2. Their output is joined with the 21-number vector and passes
+through two fully connected layers of 256 units. All layers use ReLU. The network ends in a linear policy head
+(8 actions) and a linear value head, and it has 470,185 parameters.
+
+\textbf{Self-imitation.} The buffer starts with the arm's demonstration, which is the first clear in our
+method. A new clear enters the buffer if it is faster than a stored one, or if fewer than eight are stored.
+Its states are first rebuilt by replaying the executed buttons without noise. At each step, the imitation
+target is the action that the policy chose. In the part of a restarted clear that comes from the search, the
+target is the search's action.
+
+In every run of our method, the first clear leaves the buffer within 1.2~M frames. It is displaced by the
+clears of episodes that restarted late on the fastest clear. By 2~M frames, every stored clear is closer in
+time to the fastest clear than to the first.
+
+After each PPO update, the loss of \cref{eq:sil} is applied in four minibatches of 512 steps. Its weight is
+0.01 in the baselines and the gated weight of \cref{eq:gate} in our method. The gate's clear share $c$ counts
+as 0 until 20 episodes from the level start have ended. The buffer is not updated while the weight is 0.
+
+In the arms with shaping, $R$ excludes the shaping term, but the critic is trained on the shaped reward. The
+imitation advantage $(R - V(s))_+$ is therefore larger by about $\phi(s)$. Without the gate, this mismatch
+acts for all of training, which may account for part of that variant's higher fpc.
+
+\textbf{Restarts.} Restart states are saved by a noise-free replay of the clear. The baselines draw from the
+states of their one clear, and our method draws from the pooled states of its two clears. The frame cap counts
+the frames before the restart state.
+
+\textbf{Shaping (ours).} The potential uses the cells of \cref{tab:search}. Its factor of 0.5 equals the
+time cost in the reward, so one frame saved on the known time to the goal is worth one frame of play. A cell
+that is missing from the table takes the value of the nearest cell in height with the same horizontal bin and
+size. If there is none, it takes $h_{\max}$.
+
+\textbf{Pretraining.} Every phase-2 run starts from a network pretrained on development levels. For a
+development level, the network is pretrained on the other four. For a held-out level, it is pretrained on all
+five. Pretraining applies the fast-clear baseline's procedure to these levels at once for 160~M frames. For
+each level, it uses the fastest clear of search seed 0 (on 3-1, that search's clear at 200~M frames),
+self-imitation at weight 0.01, restarts with probability 0.5, and 25\% sticky actions. Two networks are
+trained per set of levels, except that the sets without 1-1 and without 3-1 have one network each. All arms on
+a level start from the same networks.
+
+\textbf{Seeds.} From each network, five learner seeds are trained per level and arm. Four levels (4-1, 3-2,
+4-2, and 3-3) received five more seeds per network in every arm. The rule for these extra seeds was determined
+prior to starting the experiment: a level qualified if either arm that learns from the fastest clear had a mean
+clear share below 0.8 with the first network. Level 3-1 is the exception, and has five seeds.
+
+\textbf{Controls.} Each pretrained network was tested on its levels without training there, in the same way
+as the trained policies. The test covers \val{zs-pairs} pairs of a network and a level. PPO without a search
+was trained on each held-out level for 40~M frames from the first pretrained network (\cref{tab:nosearch}).
+On \val{ns-clear-levels}, its policies have median clear times \val{ns-ctpct-min} to \val{ns-ctpct-max}\%
+longer than our method's. Their fpc does not exceed the slow-clear baseline's.
+
+\begin{table}[h]
+  \caption{Held-out levels at 25\% sticky actions after 40~M frames: PPO without a search, the slow-clear
+    baseline, and our method, all from the first pretrained network. The columns give the number of policies
+    that clear at least one test episode, the mean clear share, the median clear time (in frames), and the
+    median fpc. The count of policies is given for the control only, and only the fpc is given for the
+    slow-clear baseline.}
+  \label{tab:nosearch}
+  \centering\small
+  \input{tables/nosearch}
+\end{table}
+
+\section{Test Protocol}
+\label{app:test}
+
+The final policy of every run is tested, without selection among checkpoints. A test consists of 100 episodes
+with greedy actions under sticky actions. Every policy plays the same 100 noise seeds under the training frame
+cap. For a group of policies, the median is reported, and for two groups, the ratio of their medians.
+Intervals are \val{ci-level}\% percentile intervals from 20,000 bootstrap draws, which resample the policies of
+each group and the episodes of each policy. A pooled ratio is the geometric mean of the per-level ratios, with
+an interval from the same draws. An interval end that would round to 1.00 is printed with three decimals. Of
+the failed test episodes of the three arms, \val{fail-cap-pct}\% end at the frame cap, and the rest are deaths
+or the game's own time-up. For the open-loop replays of \cref{sec:intro}, the fastest clear of each of our
+searches is replayed as a fixed button sequence for 100 episodes with the same noise seeds.
+
+\textbf{Shared searches.} The policies of an arm on a level are trained from three searches on development
+levels and from five on held-out levels. They are therefore not independent draws of the whole pipeline. As a
+check, we recomputed the intervals of \cref{tab:main} with three stages of resampling: whole searches first,
+then the policies of each drawn search, then episodes. Our method and the fast-clear baseline share their
+searches, so they were given the same drawn searches. The resulting intervals are wider. The largest change is
+on \val{sbw-level} against the \val{sbw-base} baseline, where \val{sbw-lo}--\val{sbw-hi} becomes
+\val{sbw-slo}--\val{sbw-shi}. The reading of an interval (below 1, above 1, or including 1) changes on
+\val{sb-changed}.
+
+\textbf{Compute.} A search of 100~M frames takes about 1.2 hours on 16 CPU cores, and the plain search
+of 200~M frames about 2.2 hours. Pretraining one network takes about 4 hours on one GPU. A phase-2 run
+of 40~M frames takes about 3.1 hours on 14 CPU cores, or about 0.9 hours with the network on a GPU.
+Code and data: \url{https://github.com/sebseager/search2speedrun}.
+
+\section{Additional Results}
+\label{app:results}
+
+\textbf{Level 3-1.} After 40~M frames, one of our five policies clears test episodes on 3-1. Two of the five
+policies of the variant without fast-clear restarts also clear, in 72\% and 84\% of their episodes. In the
+runs of 80~M frames (\cref{tab:probe80}), two of our five policies clear 86\% and 89\% of episodes at 80~M
+frames (3,880 and 3,934 fpc), and the other three fail every episode. The five policies of the fast-clear
+baseline fail every episode at 20, 40, 60, and 80~M frames. All of the clearing policies were trained from the
+same one of the three searches.
+
+\textbf{Other sticky rates.} The policies trained at 25\% sticky actions were also tested at rates of 1 to
+20\% (\cref{fig:noise}). Depending on the rate, our fpc is lower than the slow-clear baseline's on
+\val{nz-ahead-slow-20} to \val{nz-ahead-slow-1} levels. It is not higher on any level at any of these rates.
+
+\textbf{Other pretrained networks.} We repeated the comparison with the slow-clear baseline from
+\val{rc-nets} other networks, with five policies per arm. Two of these networks were pretrained for 120~M
+frames without sticky actions at an imitation weight of 1.0. The third follows the main procedure without
+sticky actions and was run on development levels only. The interval of the fpc ratio is below 1 on
+\val{rc-below-list} with every network run there. It includes 1 on the other \val{rc-incl-count} levels
+(\val{rc-incl-list}).
+
+\begin{table}[h]
+  \caption{Arms trained from a blank (randomly initialized) network, with five policies each, beside the same
+    arms from the first pretrained network, at 25\% sticky actions after 40~M frames. The last column is the
+    ratio of median fpc, blank over pretrained, with its \val{ci-level}\% interval. The column $n$ gives the
+    policy counts of the two.}
+  \label{tab:blank}
+  \centering\small
+  \input{tables/blank}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\textwidth]{figures/training_curves.pdf}
+  \caption{Training curves: the share of training episodes from the level start that end in a clear,
+    and their mean clear time, under 25\% sticky actions with the stochastic policy. Lines are medians over runs, bands
+    are quartiles, and dotted lines are the separate runs of 80~M frames.}
+  \label{fig:training}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\textwidth]{figures/failures_all.pdf}
+  \caption{Failure locations on 4-1, 3-2, 4-2, and 3-3: the share of all test episodes
+    (25\% sticky actions) that fail at each position, in 64-pixel bins.}
+  \label{fig:failures-all}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.5\textwidth]{figures/noise_curve.pdf}
+  \caption{Ratio of median fpc, ours over the slow-clear baseline, at each test rate of sticky
+    actions, with \val{ci-level}\% intervals. All policies are trained at 25\%, and the policy counts
+    are those of \cref{tab:main}. Level 3-1 is not drawn
+    because our median policy does not clear at any rate.}
+  \label{fig:noise}
+\end{figure}
+
+\begin{table}[h]
+  \caption{Arms with one part removed, at 25\% sticky actions after 40~M frames. Every row is from the
+    first pretrained network only. Indented rows remove one part from the arm above them: ``without fast-clear restarts'' restarts along the
+    first clear only, ``without self-imitation'' sets the imitation weight to zero, and the fast-clear
+    baseline ``without restarts'' starts every episode at the level start. The last column is the ratio of the row's median
+    fpc to that of its reference arm, with its \val{ci-level}\% interval. The column $n$ gives the policy counts
+    of the row and of the reference. A ratio above 1 means that the removed part helps.}
+  \label{tab:ablations}
+  \centering\small
+  \input{tables/ablations}
+\end{table}
+
+\begin{table}[h]
+  \caption{Runs of 80~M frames on the ten levels, tested at their 20, 40, 60, and 80~M policies
+    (25\% sticky actions). The last column is the ratio of median fpc, ours over the slow-clear baseline,
+    with its \val{ci-level}\% interval, in bold where the whole interval is below 1. The symbol
+    $\infty$ marks a median policy without a single clear. The
+    learning rate of these runs decays over 80~M frames, so their 40~M policies differ from those of
+    \cref{tab:main}.}
+  \label{tab:probe80}
+  \centering\small
+  \input{tables/probe80}
+\end{table}

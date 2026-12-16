@@ -1,0 +1,35 @@
+# Outputs and inputs that are not shipped
+# no trailing slash: these may also be symlinks
+/results
+/minimal
+/states
+/roms
+*.gb
+*.gbc
+*.vbm
+scripts/config.local.sh
+.tmp/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# The built paper (attached to the release) and LaTeX byproducts
+/paper/main.pdf
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.nav
+*.snm
+
+# Packed results (tools/pack_results.sh)
+/dist

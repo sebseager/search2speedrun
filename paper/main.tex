@@ -1,0 +1,265 @@
+% ELEN E6885 final project report. Build: latexmk -pdf main.tex (from paper/).
+\documentclass{article}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage[accepted]{icml2025}
+% A course report in the ICML format: the footer says so, not "Proceedings of ICML".
+\makeatletter\renewcommand{\Notice@String}{Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026.}\makeatother
+\AtBeginDocument{\hypersetup{pdfsubject={Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026}}}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{dsfont}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{colortbl}
+\usepackage{placeins}
+\hypersetup{hypertexnames=false}
+\input{tables/numbers}
+\input{tables/numbers_failures}
+\input{tables/numbers_appendix}
+\input{tables/numbers_tape}
+% Figure captions: the style puts a 10 pt skip before every caption, and a figure that uses \centering also gets
+% the paragraph skip and the line spacing there, about 30 pt in all. The patch removes the 10 pt skip for figures;
+% table captions, which sit above their tables, keep it.
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\@makecaption}{\vskip 10pt}{\def\@tempa{figure}\ifx\@captype\@tempa\else\vskip 10pt\fi}{}{\PackageError{main}{caption patch failed}{}}
+\makeatother
+
+\icmltitlerunning{Learning to Speedrun under Input Noise}
+
+\begin{document}
+\twocolumn[
+  \icmltitle{Search for Speed, Train for Reliability: \\ Learning to Speedrun under Input Noise}
+  \begin{icmlauthorlist}
+    \icmlauthor{Sebastian Seager}{cu}
+  \end{icmlauthorlist}
+  \icmlaffiliation{cu}{Columbia University, New York, NY, USA}
+  \icmlcorrespondingauthor{Sebastian Seager}{s.seager [at] columbia.edu}
+  \icmlkeywords{reinforcement learning, speedrunning, Go-Explore, self-imitation, reward shaping, sticky actions}
+  \vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+  Emulator search can find fast button sequences for a video game level, but a fixed sequence fails
+  under input noise: in \emph{Super Mario Land}, the fastest sequences of our searches clear a level
+  in only \val{tape-clears} of \val{tape-episodes} replays under 25\% sticky actions. We study
+  speedrunning under such noise with a two-phase method. A speed-directed archive search first finds
+  clears within \val{tas-within-pct}\% of a tool-assisted speedrun on the \val{tas-count} levels compared.
+  Proximal policy optimization then trains a policy under noise from a network pretrained on other
+  levels, with restarts and self-imitation along the search's clears. In experiments on \val{rest-count}
+  levels, the demonstration largely sets a policy's clear time:
+  median clears are within \val{near-ours-min} to \val{near-ours-max}\% of the noise-free
+  demonstration, and \val{ctgain-restmin-slow} to \val{ctgainmax-slow}\% shorter than those of a
+  baseline trained from a plain archive search on \val{ctgain-rest-count-slow} levels. Reliability
+  under noise requires training on the level itself: the pretrained networks alone clear \val{zs-clears} of
+  \val{zs-episodes} episodes. A faster demonstration also makes reliability harder to learn: after
+  40~M frames, the share of cleared episodes is \val{shlow-ours-min} to \val{shlow-ours-max} on
+  \val{shlow-count} levels, against \val{shlow-slow-min} to \val{shlow-slow-max} for the baseline.
+  With failed attempts counted, our method takes fewer frames per clear than the baseline on
+  \val{ahead-slow} levels after 40~M training frames, and more on \val{behind-slow}. After 80~M frames,
+  the baseline is no longer ahead on any level. On a tenth level, most of our policies do not achieve a
+  clear.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+In a speedrun, a player completes a video game, or \emph{clears} one of its levels, as quickly as possible.
+Without input noise, fast button sequences can be found by search in an emulator that saves and restores
+state. In \emph{Super Mario Land}, the clears found by our search are within \val{tas-within-pct}\%
+of the in-level time of a tool-assisted speedrun \citep[TAS;][]{mugg2012tas} on each of the
+\val{tas-count} levels compared. Such a sequence is open-loop, however, and fails when its inputs
+are perturbed. Under sticky actions \citep{machado2018revisiting}, the game repeats the previous
+input with some probability on each frame. When the fastest sequences of \val{tape-sequences}
+searches on \val{tape-levels} levels are replayed at a sticky rate of 25\%, only \val{tape-clears}
+of \val{tape-episodes} replays reach the goal. Fast play under noise requires a closed-loop policy.
+
+A standard way to obtain such a policy is the second phase of Go-Explore \citep{ecoffet2021goexplore},
+called \emph{robustification}, in which reinforcement learning (RL) trains a policy under noise
+with the search's trajectory as a demonstration. When the objective is speed, the
+choice of demonstration matters. The authors of Go-Explore remark that a policy that reliably
+follows a short trajectory found by restoring simulator state ``may be impossible'' to train.
+A faster demonstration may therefore cost reliability, and we explore that tradeoff here.
+
+Our method has two phases. Phase~1 is an archive search in the style of Go-Explore, which we
+modify to direct it at speed. This modified search returns its first clear, its fastest clear,
+and a table of times to goal. Phase~2 uses these outputs to train a policy with
+proximal policy optimization \citep[PPO;][]{schulman2017ppo} under 25\% sticky actions,
+starting from a network pretrained on other levels. We compare with two baselines that apply
+robustification to a single demonstration: the clear of a plain archive search
+(the \emph{slow-clear baseline}) or the fastest clear of our modified search (the
+\emph{fast-clear baseline}).
+
+Our experiments use five development levels and five held-out levels. On one development level,
+which \cref{sec:setup} treats separately, most of our policies fail to clear.
+The other \val{rest-count} levels yield three main findings. First, under
+noise, a policy's clear time is determined mainly by its demonstration. The median clears of our
+policies are \val{ctgain-restmin-slow} to \val{ctgainmax-slow}\% shorter than the slow-clear baseline's on
+\val{ctgain-rest-count-slow} levels. On the \val{tas-count} levels with a TAS
+reference, they range from \val{tas-pol-below-pct-max}\% shorter to \val{tas-pol-above-pct-max}\%
+longer than the TAS, against \val{tas-slow-pct-min} to \val{tas-slow-pct-max}\% longer for the
+slow-clear baseline. Second, reliability must be learned on each level: tested without further training, the
+pretrained networks clear \val{zs-clears} of \val{zs-episodes} episodes, and without a search, PPO
+fails on three of the five held-out levels. Third, reliability is harder to learn from a faster
+demonstration. After 40~M frames, our share of cleared episodes is \val{shlow-ours-min} to
+\val{shlow-ours-max} on \val{shlow-count} levels, against \val{shlow-slow-min} to
+\val{shlow-slow-max} for the slow-clear baseline. Frames per clear (fpc) also counts
+the frames spent on failed attempts. By this measure, our method is ahead of the
+slow-clear baseline on \val{ahead-slow} of the \val{rest-count} levels after 40~M frames
+and behind on \val{behind-slow}. After 80~M frames, the baseline is no longer ahead on
+any level.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.9\textwidth]{figures/record_4-1.pdf}
+  \caption{The search record for level 4-1 (times in seconds). Left: the cells on any clear found by
+    the search, colored by the fewest frames from that cell to the goal (the time-to-goal table), with
+    the first and fastest clears overlaid. Right: elapsed time against horizontal position; the dotted
+    line is the plain search's clear (the median of three searches).}
+  \label{fig:record}
+\end{figure*}
+
+\input{background_method}
+
+\section{Experiments}
+\label{sec:setup}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/frontier.pdf}
+  \caption{Clear time against clear share, with one marker per policy. The gray lines are approximate
+    contours of equal fpc (in seconds); the lower right is better. Open markers on the bottom edge denote
+    policies with a clear share of 0.}
+  \label{fig:frontier}
+\end{figure*}
+
+\textbf{Setup.} Our search and the plain search are each run with three seeds on every development level and five on every held-out level.
+Phase~2 starts from one of two networks, each pretrained for 160~M frames on the development levels other
+than the level being trained (\cref{app:learner}). Each arm is trained with five learner seeds per network
+per level, and with ten on levels with low clear shares (4-1, 3-2, 4-2, and 3-3; \cref{app:learner}).
+Every arm is trained for 40~M frames, and results are for the final policies at 25\% sticky actions unless stated otherwise.
+
+\textbf{Search.} The median clear of our search at 100~M frames is \val{srch-100m-pct-min} to
+\val{srch-100m-pct-max}\% shorter than that of the plain search at 200~M frames, and at 10~M
+frames it is already \val{srch-10m-pct-min} to \val{srch-10m-pct-max}\% shorter
+(\cref{tab:searchout}). On \val{tas-levels}, where a TAS starts from the same state, our median
+clear is \val{tas-below-pct-max}\% shorter than the TAS's in-level time on \val{tas-below-levels}
+and at most \val{tas-above-pct-max}\% longer on \val{tas-above-levels}. On 1-1, our clears take
+\val{sb-search-min} to \val{sb-search-max} frames in the frame count of SpeedrunBench
+(\cref{app:search}), and those of the plain search take \val{sb-plain-min} to
+\val{sb-plain-max}. For reference, \citet{fujinuma2026speedrunbench} report 2,314 frames for a
+language-model agent that evaluated 220,000 candidate sequences, and 2,835 to 4,113 frames for four
+agents that started from scratch with one evaluation per turn.
+
+\textbf{Level 3-1.} Our method fails on one level, 3-1, where Mario must cross spike pits
+via an occasional falling boulder. Four of our five policies and all five of the fast-clear
+baseline's fail every test episode there, whereas all five slow-clear baseline policies
+clear the level. After 80~M frames, three of our five policies still fail to produce a clear
+(\cref{app:results}). The remaining results are for the other \val{rest-count} levels.
+
+\textbf{Clear time.} Clear times follow the demonstration (\cref{tab:main,fig:frontier}).
+The level-median clear time of our policies under noise is \val{near-ours-min} to
+\val{near-ours-max}\% above the noise-free length of the fastest clear, and
+within 3\% of the fast-clear baseline's. It is \val{ctgain-restmin-slow} to \val{ctgainmax-slow}\%
+shorter than the slow-clear baseline's on \val{ctgain-rest-count-slow} levels and
+\val{ctgain-low-slow}\% shorter on \val{ctgain-low-level-slow}. Against the in-level time of the
+TAS, our median clears range from \val{tas-pol-below-pct-max}\% shorter (\val{tas-pol-below-levels})
+to \val{tas-pol-above-pct-max}\% longer, whereas the slow-clear baseline's are \val{tas-slow-pct-min} to
+\val{tas-slow-pct-max}\% longer. On 1-1, our median clear under noise converts to \val{sb-pol-ours}
+frames in the count of SpeedrunBench. Training does shorten clears: the slow-clear baseline's
+policies are \val{slow-own-pct-min} to \val{slow-own-pct-max}\% faster than their demonstrations,
+because self-imitation replaces the demonstration with the policy's own faster clears. These
+policies still remain \val{near-slow-min} to \val{near-slow-max}\% above our search's fastest clear.
+During training, our clear time is close to that of the fastest clear from the first few million
+frames, whereas the baseline's clear time decreases slowly (\cref{fig:curves}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/training_curves_body.pdf}
+  \caption{Clear share and mean clear time of training episodes from the level start on three held-out
+    levels (25\% sticky actions). Lines are medians over runs, bands are quartiles, and dotted lines are
+    the separate runs of 80~M frames. \Cref{fig:training} shows all ten levels.}
+  \label{fig:curves}
+\end{figure}
+
+\textbf{Reliability.} Tested without further training, the pretrained networks clear \val{zs-clears} of
+\val{zs-episodes} test episodes, and on the harder levels training also requires the search record.
+PPO from the same networks without a search (no demonstration,
+restarts, self-imitation, or shaping) learns \val{ns-clear-levels}, with an fpc \val{ns-fpcpct-min}
+to \val{ns-fpcpct-max}\% above our method's. On \val{ns-fail-levels}, \val{ns-fail-zero} of its
+\val{ns-fail-policies} policies fail every test episode (\cref{tab:nosearch}).
+
+Policies trained from the faster demonstration are less reliable on the harder levels. Our mean clear share is within
+\val{shsame-gap-max} of the slow-clear baseline's on \val{shsame-count} levels, but on
+\val{shlow-list}, it is \val{shlow-ours-min} to \val{shlow-ours-max} against \val{shlow-slow-min} to
+\val{shlow-slow-max} (\cref{tab:main}). The fast-clear baseline, which learns from the same fastest
+clear, has shares of \val{shlow-fast-min} to \val{shlow-fast-max} on these levels. Failures are concentrated at a few jumps
+(\cref{fig:failures-all}). On 3-2, \val{fail-top-ours-3-2}\% of our failed episodes end at one jump
+over a pit, and on 4-2, \val{fail-top-ours-4-2}\% end at a long jump over a spike pit. The clears
+of the plain search cross both places more slowly.
+
+\textbf{Frames per clear.} Our method has a lower fpc than the slow-clear baseline on
+\val{ahead-slow} of the \val{rest-count} levels (\val{ahead-slow-list}), by \val{gainmin-slow} to
+\val{gainmax-slow}\%, and \val{ahead-slow-heldout} of these levels are held out. It has a higher fpc
+on \val{behind-slow-list}, and the interval of the ratio includes 1 on 1-1, 4-1, and 4-2
+(\cref{tab:main}).
+
+\textbf{Longer training.} Reliability keeps improving after 40~M frames. In separate runs of 80~M
+frames (\cref{tab:probe80}), our clear share on \val{p80-low-list} reaches \val{p80-low-ours-min} to
+\val{p80-low-ours-max}, against \val{p80-low-slow-min} to \val{p80-low-slow-max} for the slow-clear
+baseline, and our clears remain \val{p80-ctgain-80-big-min} to \val{p80-ctgain-80-max}\% shorter on
+\val{p80-ctgain-80-big} levels. Our fpc is then lower on \val{p80-ahead-list} and is not higher on
+any level: the ratio is \val{p80-ratio-3-2-80} (\val{p80-ratio-lo-3-2-80}--\val{p80-ratio-hi-3-2-80})
+on 3-2 and \val{p80-ratio-4-2-80} (\val{p80-ratio-lo-4-2-80}--\val{p80-ratio-hi-4-2-80}) on 4-2.
+
+\textbf{Learner ablations.}
+\emph{Pretraining:} from a randomly initialized network, our fpc on \val{np-levels} is
+\val{np-ratio-ours-min} to \val{np-ratio-ours-max} times higher and our clear share falls to
+\val{np-share-ours-min}--\val{np-share-ours-max}, whereas the fpc of the slow-clear baseline is
+\val{np-ratio-slow-min} to \val{np-ratio-slow-max} times higher (\cref{tab:blank}).
+\emph{Self-imitation:} without it, all \val{abl-zero-imitation} policies on
+\val{abl-zero-imitation-levels} fail every test episode, whereas the interval of the fpc ratio
+includes 1 on 1-2, 2-1, and 3-2 (\cref{tab:ablations}).
+\emph{Restarts along the fastest clear:} without them, clears are \val{abl-ctpct-restarts-min} to
+\val{abl-ctpct-restarts-max}\% longer. \emph{The self-imitation gate, shaping, and use of the first clear:} pooled over
+\val{pool-fast-levels} levels, these three changes do not alter the fpc significantly. The
+geometric-mean ratio of our fpc to that of the fast-clear baseline, which omits all three, is
+\val{pool-fast} (\val{pool-fast-lo}--\val{pool-fast-hi}), and the interval includes 1 on every level.
+The pooled ratio to our method is \val{pool-abl-gate} (\val{pool-abl-gate-lo}--\val{pool-abl-gate-hi})
+without the gate and \val{pool-abl-table} (\val{pool-abl-table-lo}--\val{pool-abl-table-hi}) without the table.
+
+\section{Conclusion}
+
+Under input noise, a policy mainly inherits speed from the demonstration and learns reliability by
+training on the level, and that training is more difficult when shown a faster demonstration. On nine of ten
+levels of \emph{Super Mario Land}, policies trained from the clears of a speed-directed search have
+median clears within \val{near-ours-min} to \val{near-ours-max}\% of the noise-free demonstration.
+Their fpc is lower than that of policies trained from a plain archive search on \val{ahead-slow}
+levels after 40~M frames, and after 80~M frames it is lower on \val{p80-ahead} levels and not higher
+on any. Their clear share on the harder levels stays below the baseline's, and most policies fail on
+the tenth level.
+
+\textbf{Limitations \& future work} The study covers one game, and the rules of the search are not
+ablated separately. The method depends on a network pretrained for 160~M frames.
+We did not try combining the two clears within a level, although the slower first clear is the more
+reliable one to follow: on 3-2, training without restarts along the fastest clear raises the clear share
+from \val{abl-sharepct-ours-3-2}\% to \val{abl-sharepct-restarts-3-2}\%, with clears
+\val{abl-ctpct-restarts-3-2}\% longer (\cref{tab:ablations}).
+
+\FloatBarrier
+\bibliography{refs}
+\bibliographystyle{icml2025}
+
+\section*{Contributions}
+The author designed the project, methods, and experiments, and analyzed the results.
+
+Claude (Anthropic) was used to assist with writing code, producing visualizations, and editing the
+manuscript; the author reviewed its output and takes full responsibility for the content of this work.
+
+\input{appendix}
+\end{document}

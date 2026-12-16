@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore: Search for Speed, Train for Reliability</title>
+<meta name="description" content="Learning to speedrun Super Mario Land under input noise. A search finds a fast route through each level, and reinforcement learning trains a policy that follows the route when the controller lags at random.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/site.css">
+<style>.sw-ours,.c-ours{--c:#0072B2}.sw-slow,.c-slow{--c:#E69F00}.sw-fast,.c-fast{--c:#009E73}.sw-tape,.c-tape{--c:#6B6F76}@media (prefers-color-scheme: dark){.sw-ours,.c-ours{--c:#4595DA}.sw-slow,.c-slow{--c:#CC8B00}.sw-fast,.c-fast{--c:#22A27C}.sw-tape,.c-tape{--c:#A3A7AE}}</style>
+<script src="assets/site.js" defer></script><script src="assets/explore.js" defer></script>
+</head>
+<body class="page-explore">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="index.html">Learning to Speedrun under Input Noise</a>
+<nav aria-label="Pages"><a href="index.html">Method</a><a href="results.html">Results</a><a href="gameplay.html">Gameplay</a><a href="explore.html" aria-current=page>Explore the data</a></nav>
+</div></header>
+<main id="main">
+
+<section class="wrap prose intro">
+<h1 class="pageh">Explore the test data</h1>
+<p>5 to 20 policies per learner and level, each tested for 100 attempts at each noise level.
+The measures are defined on the <a href="index.html#h-measures">Method page</a>.</p>
+<p class="legend-row"><span class="lg"><span class="sw sw-slow" aria-hidden="true"></span>Slow-clear baseline</span><span class="lg"><span class="sw sw-fast" aria-hidden="true"></span>Fast-clear baseline</span><span class="lg"><span class="sw sw-ours" aria-hidden="true"></span>Ours</span></p>
+</section>
+
+<section class="wrap wide" aria-labelledby="h-noise" id="noise">
+<div class="prose"><h2 id="h-noise">Time and reliability as the noise grows</h2>
+<p>The slider sets the sticky rate of the test. All policies were trained at 25%.</p></div>
+<div class="ctl-row">
+<label for="noise-slider">Sticky actions: <output id="noise-out" for="noise-slider">25%</output></label>
+<input type="range" id="noise-slider" min="0" max="5" step="1" value="5"
+ aria-valuetext="25% sticky actions">
+</div>
+<div id="noise-chart" class="noise-chart" aria-live="polite"></div>
+<p class="chart-key">Times are medians over policies with 95% bootstrap intervals, on a separate
+scale per level. Shares are means over policies. Left of the line at 1, ours takes less time per finished run.</p>
+<details class="tablev"><summary>Show as a table</summary><div id="noise-table" class="tscroll" tabindex="0"></div></details>
+</section>
+
+<section class="wrap wide" aria-labelledby="h-race" id="race">
+<div class="prose"><h2 id="h-race">Race to a finish</h2>
+<p>Each learner retries the level until it finishes once. A race draws one policy per learner at random, then
+draws from its stored test attempts until one finishes.</p></div>
+<div class="ctl-row">
+<label for="race-level">Level</label><select id="race-level"><option value="1-1">1-1 (development)</option><option value="1-2">1-2 (development)</option><option value="2-1">2-1 (development)</option><option value="3-1">3-1 (development)</option><option value="4-1">4-1 (development)</option><option value="2-2">2-2 (held-out)</option><option value="3-2">3-2 (held-out)</option><option value="4-2">4-2 (held-out)</option><option value="1-3">1-3 (boss)</option><option value="3-3">3-3 (boss)</option></select>
+<label for="race-noise">Sticky actions</label><select id="race-noise"><option value="0.01">1%</option><option value="0.05">5%</option><option value="0.1">10%</option><option value="0.15">15%</option><option value="0.2">20%</option><option value="0.25" selected>25%</option></select>
+<button type="button" id="race-one">Run one race</button>
+<button type="button" id="race-many">Run 500 races</button>
+</div>
+<div id="race-chart" class="race-chart"></div>
+<p id="race-status" class="status" aria-live="polite"></p>
+<div id="race-dist" class="race-dist"></div>
+</section>
+
+<section class="wrap wide" aria-labelledby="h-plane" id="plane">
+<div class="prose"><h2 id="h-plane">Speed against reliability</h2>
+<p>Each mark is one policy: its finish rate against the median time of its finished runs. Fast and reliable
+policies are at the bottom right.</p></div>
+<div class="ctl-row"><label for="plane-noise">Sticky actions</label><select id="plane-noise"><option value="0.01">1%</option><option value="0.05">5%</option><option value="0.1">10%</option><option value="0.15">15%</option><option value="0.2">20%</option><option value="0.25" selected>25%</option></select></div>
+<div id="plane-chart" class="plane-grid"></div>
+<details class="tablev"><summary>Show as a table</summary><div id="plane-table" class="tscroll" tabindex="0"></div></details>
+</section>
+<div id="tip" class="tip" role="status" hidden></div>
+<div id="lvpix" hidden><span data-lv="1-1"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 1-1" shape-rendering="crispEdges"><path d="M2 0h1v1h-1zM1 1h2v1h-2zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM1 6h3v1h-3zM6 3h5v1h-5zM14 0h1v1h-1zM13 1h2v1h-2zM14 2h1v1h-1zM14 3h1v1h-1zM14 4h1v1h-1zM14 5h1v1h-1zM13 6h3v1h-3z" fill="currentColor"/></svg></span><span data-lv="1-2"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 1-2" shape-rendering="crispEdges"><path d="M2 0h1v1h-1zM1 1h2v1h-2zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM1 6h3v1h-3zM6 3h5v1h-5zM13 0h3v1h-3zM12 1h1v1h-1zM16 1h1v1h-1zM16 2h1v1h-1zM15 3h1v1h-1zM14 4h1v1h-1zM13 5h1v1h-1zM12 6h5v1h-5z" fill="currentColor"/></svg></span><span data-lv="2-1"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 2-1" shape-rendering="crispEdges"><path d="M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM4 2h1v1h-1zM3 3h1v1h-1zM2 4h1v1h-1zM1 5h1v1h-1zM0 6h5v1h-5zM6 3h5v1h-5zM14 0h1v1h-1zM13 1h2v1h-2zM14 2h1v1h-1zM14 3h1v1h-1zM14 4h1v1h-1zM14 5h1v1h-1zM13 6h3v1h-3z" fill="currentColor"/></svg></span><span data-lv="3-1"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 3-1" shape-rendering="crispEdges"><path d="M0 0h5v1h-5zM3 1h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3zM6 3h5v1h-5zM14 0h1v1h-1zM13 1h2v1h-2zM14 2h1v1h-1zM14 3h1v1h-1zM14 4h1v1h-1zM14 5h1v1h-1zM13 6h3v1h-3z" fill="currentColor"/></svg></span><span data-lv="4-1"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 4-1" shape-rendering="crispEdges"><path d="M3 0h1v1h-1zM2 1h2v1h-2zM1 2h1v1h-1zM3 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM0 4h5v1h-5zM3 5h1v1h-1zM3 6h1v1h-1zM6 3h5v1h-5zM14 0h1v1h-1zM13 1h2v1h-2zM14 2h1v1h-1zM14 3h1v1h-1zM14 4h1v1h-1zM14 5h1v1h-1zM13 6h3v1h-3z" fill="currentColor"/></svg></span><span data-lv="2-2"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 2-2" shape-rendering="crispEdges"><path d="M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM4 2h1v1h-1zM3 3h1v1h-1zM2 4h1v1h-1zM1 5h1v1h-1zM0 6h5v1h-5zM6 3h5v1h-5zM13 0h3v1h-3zM12 1h1v1h-1zM16 1h1v1h-1zM16 2h1v1h-1zM15 3h1v1h-1zM14 4h1v1h-1zM13 5h1v1h-1zM12 6h5v1h-5z" fill="currentColor"/></svg></span><span data-lv="3-2"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 3-2" shape-rendering="crispEdges"><path d="M0 0h5v1h-5zM3 1h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3zM6 3h5v1h-5zM13 0h3v1h-3zM12 1h1v1h-1zM16 1h1v1h-1zM16 2h1v1h-1zM15 3h1v1h-1zM14 4h1v1h-1zM13 5h1v1h-1zM12 6h5v1h-5z" fill="currentColor"/></svg></span><span data-lv="4-2"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 4-2" shape-rendering="crispEdges"><path d="M3 0h1v1h-1zM2 1h2v1h-2zM1 2h1v1h-1zM3 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM0 4h5v1h-5zM3 5h1v1h-1zM3 6h1v1h-1zM6 3h5v1h-5zM13 0h3v1h-3zM12 1h1v1h-1zM16 1h1v1h-1zM16 2h1v1h-1zM15 3h1v1h-1zM14 4h1v1h-1zM13 5h1v1h-1zM12 6h5v1h-5z" fill="currentColor"/></svg></span><span data-lv="1-3"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 1-3" shape-rendering="crispEdges"><path d="M2 0h1v1h-1zM1 1h2v1h-2zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM1 6h3v1h-3zM6 3h5v1h-5zM12 0h5v1h-5zM15 1h1v1h-1zM14 2h1v1h-1zM15 3h1v1h-1zM16 4h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM13 6h3v1h-3z" fill="currentColor"/></svg></span><span data-lv="3-3"><svg class="pix lv-pix" viewBox="0 0 17 7" width="51" height="21" role="img" aria-label="Level 3-3" shape-rendering="crispEdges"><path d="M0 0h5v1h-5zM3 1h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3zM6 3h5v1h-5zM12 0h5v1h-5zM15 1h1v1h-1zM14 2h1v1h-1zM15 3h1v1h-1zM16 4h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM13 6h3v1h-3z" fill="currentColor"/></svg></span></div>
+
+</main>
+<footer class="foot"><div class="wrap">
+<p><a href="https://github.com/sebseager/search2speedrun/releases/download/v1.0/paper.pdf">Paper (PDF)</a> <a href="https://github.com/sebseager/search2speedrun">Code and data</a></p>
+<p class="fine">Final project, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026. Gameplay clips are recordings of
+<i>Super Mario Land</i> (Nintendo, 1989) made in the PyBoy emulator; the game ROM is not part of this site or
+its repository.</p>
+</div></footer>
+</body>
+</html>

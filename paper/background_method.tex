@@ -1,0 +1,155 @@
+% Related work, setting, and method.
+
+% ---------------------------------------------------------------------------------------------------
+\section{Background and Related Work}
+\label{sec:related}
+
+\textbf{Search with robustification.} In Go-Explore \citep{ecoffet2021goexplore}, an archive
+search first finds trajectories in a deterministic emulator. For each cell, the archive keeps the
+trajectory with the higher score. Robustification then trains a policy to reproduce a
+trajectory under sticky actions \citep{machado2018revisiting}. It uses PPO, a
+self-imitation loss \citep{oh2018sil}, and the backward algorithm \citep{salimans2018montezuma},
+which moves the start of the episodes back along the demonstration as the agent succeeds.
+Backplay \citep{resnick2018backplay}, a related curriculum, compares shortest and longer
+demonstrations in deterministic mazes.
+Later work adds a heuristic for choosing cells \citep{mawhorter2023abstraction}
+or a pretrained policy for its exploration steps \citep{majercik2026solvability}, or replaces
+the archive with a tree search \citep{mhammedi2026decoupling}. Our search uses a fixed action
+prior and prunes with an optimistic time-to-goal bound adapted from an A* agent for Mario
+\citep{togelius2010mario}.
+
+\textbf{Learning from demonstrations.} PPO has been combined with the replay of a single
+demonstration and of the agent's own successful trajectories \citep{libardi2021guided}. QDagger
+\citep{agarwal2022reincarnating} reduces the weight of a teacher as the student's own return grows,
+and our gate applies the same idea to the imitation weight. Potentials for reward shaping
+\citep{ng1999policy} have been built from abstract models \citep{burden2020uniform}, expert values
+\citep{sun2018thor}, and A* search \citep{yang2021sokoban}. Our potential is the search's table of
+times to goal.
+
+\textbf{Speedrunning and speed.} Game-AI work on speedrunning is rare \citep{cook2025controller}.
+SpeedrunBench \citep{fujinuma2026speedrunbench} scores language-model agents on frames to a
+goal, level 1-1 of \emph{Super Mario Land} included; its agents submit fixed button sequences, and it does not include an RL baseline. The top entries of the speedrunning track of the Pok\'eAgent Challenge use RL
+on a role-playing game \citep{karten2026pokeagent}. Odysseus \citep{shi2026odysseus} fine-tunes a
+vision-language model with PPO on five levels of \emph{Super Mario Land} and is evaluated by progress
+on the other five. The closest RL setting is the Sonic benchmark \citep{nichol2018gotta}, which
+trains pretrained policies on held-out platformer levels under sticky frame skip, but without
+demonstrations and scored mainly on progress.
+In robot manipulation, policies have been accelerated beyond the speed of their
+demonstrations while preserving task success \citep{arachchige2025sail,nam2025speedaug}.
+
+\textbf{Contribution.} We found no RL work on platformer speedruns under input noise, and no
+measurements on how the speed of a demonstration affects robustification. This paper contributes both:
+a method with speed-directed search which trains from the whole search record instead of a single
+trajectory, and a comparison over ten levels of policies trained from fast and from slow demonstrations.
+
+% ---------------------------------------------------------------------------------------------------
+\section{Setting}
+\label{sec:setting}
+
+\textbf{Game and noise.} \emph{Super Mario Land} is played in the PyBoy emulator \citep{pyboy}, which
+runs at about 60 frames per second of game time. Each level starts from a saved state of its first
+playable frame. With sticky actions at rate $p$, each emulator frame repeats the buttons executed on
+the previous frame with probability $p$. Training and the main test use $p = 0.25$. The emulator is
+otherwise deterministic.
+
+\textbf{Policy.} The policy observes the screen as a grid of tile and sprite indices for the current
+and previous step, plus 21 values that describe Mario's position and motion. These inputs are read from
+game memory (\cref{app:env}). Every four frames (67~ms of game time), the policy chooses and holds one of eight
+button combinations. An episode ends in a \emph{clear} at the level's goal, or in a
+\emph{failure} at a death or at a frame cap proportional to the level's length.
+
+\textbf{Reward.} Per step, with $\Delta x$ the gain in the furthest position reached (pixels) and
+$\Delta t$ the frames elapsed,
+\begin{equation}
+  r = \tfrac{1}{100}\left(\Delta x - 0.5\,\Delta t\right) + 10\cdot\mathds{1}[\text{clear}] - 5\cdot\mathds{1}[\text{fail}],
+  \label{eq:reward}
+\end{equation}
+with a discount of $\gamma = 0.9995$ per frame.
+
+\textbf{Evaluation.} A speedrun must be restarted after a failed attempt, so policies are scored by
+\emph{frames per clear}, $\mathrm{fpc} = \sum_e T_e \,/\, \sum_e \mathds{1}[e \text{ clears}]$, over a
+policy's test episodes $e$ of $T_e$ frames each, failed episodes included.
+Two further metrics separate speed from reliability: the \emph{clear time}
+(the median length of a policy's clears) and the \emph{clear share} (the fraction of its episodes
+that end in a clear). Each final policy is tested with greedy actions for 100 episodes, with the
+same noise seeds for every policy. Each method or baseline is called an \emph{arm}. Two arms are
+compared by the ratio of their median fpc over policies, with a \val{ci-level}\% interval from a
+bootstrap over policies and episodes (\cref{app:test}).
+
+\textbf{Levels.} We use the ten platforming levels of the twelve available; the other two are
+auto-scrolling shooters. Five levels serve for development: the first level of each of the four
+worlds, and 1-2. The other five (2-2, 3-2, 4-2, 1-3, and 3-3) are held out. Two of the held-out levels
+(1-3 and 3-3) end in a boss fight, which never appears in the development levels. Every level, including
+held-out ones, receives its own search and its own training runs.
+
+% ---------------------------------------------------------------------------------------------------
+\section{Method}
+\label{sec:method}
+
+\subsection{Phase 1: Speed-Directed Search}
+
+Phase~1 is an archive search in the style of Go-Explore over the policy's eight actions, each held for
+four frames. A cell is defined by Mario's size and his position in 16-pixel bins. For each cell, the
+archive stores the fastest known button sequence from the level start to that cell. Only
+sequences that end with Mario standing on a surface are stored (\cref{alg:method}). The search is optimized for speed in two ways (\cref{app:search}). First, exploration actions are drawn from a fixed prior: the action
+frequencies of PPO policies trained on the development levels, mixed with repeated and uniform random actions.
+Second, once a clear of $T^{*}$ frames is known, a cell reached at frame $t$ and horizontal position $x$ is
+explored only if a faster clear through it is still possible at Mario's top running speed:
+\begin{equation}
+  t + \frac{x_{\mathrm{goal}} - x - \delta}{v_{\max}} < T^{*},
+  \label{eq:bound}
+\end{equation}
+with $v_{\max} = 1.5$ pixels per frame and a slack of $\delta = 16$ pixels. An iteration stops at the first
+step that violates the bound, and the search prefers new cells and cells whose arrival time has improved. Each search uses 100~M emulator frames per level and seed,
+without sticky actions, and returns a \emph{search record} of three outputs (\cref{fig:record}): the
+\textbf{first clear} (the best of the earliest clears found), the \textbf{fastest clear}, and the
+\textbf{time-to-goal table} $h$, which gives the fewest frames to the goal from every cell on a clear.
+
+% The main results table is declared here so that it tops the page where the experiments begin.
+\begin{table*}[t]
+  \caption{Test results at 25\% sticky actions after 40~M training frames, with $n$ policies per arm: the median
+    clear time over policies (in frames), the mean clear share, and the median fpc. The last two columns
+    give the ratio of median fpc, ours over each baseline, with its \val{ci-level}\% interval, in bold where the whole
+    interval is below 1. The symbol $\infty$ marks a median policy without a single clear. Levels are grouped as development (top), held-out
+    (middle), and held-out with a boss fight (bottom).}
+  \label{tab:main}
+  \centering\small
+  \input{tables/main}
+\end{table*}
+
+\subsection{Phase 2: Learning under Noise}
+
+In phase~2, a policy is trained with PPO \citep{schulman2017ppo} for 40~M frames under 25\% sticky actions, starting from a
+network pretrained on other levels (\cref{app:learner}). The search record is used for training as follows.
+
+\textbf{Restarts.} Half of the training episodes start from the beginning of the level. The other half
+start from a state saved along a clear, drawn uniformly from states saved every 32 frames along the
+first clear and the fastest clear.
+
+\textbf{Gated self-imitation.} A self-imitation buffer $\mathcal{B}$ stores the eight fastest
+clears of the level. When a restarted episode reaches the goal, it is stored as a full clear: the
+search's actions up to the restart state, followed by the policy's own actions. The buffer is
+seeded with the first clear, so that imitation has a target from the first update. After each PPO update, the policy $\pi$ and the
+critic $V$ take gradient steps on the loss of \citet{oh2018sil}, scaled by a gate $w(c)$:
+\begin{align}
+  L_{\mathrm{SIL}} & = \mathbb{E}_{\mathcal{B}}\big[-\log \pi(a \mid s)\,A_+ + 0.005\,A_+^2\big], \label{eq:sil} \\
+  w(c)             & = 0.01 \cdot \max\left(0,\, 1 - c / 0.2\right). \label{eq:gate}
+\end{align}
+Here $A_+ = \max(0, R - V(s))$ with $R$ the discounted return of a stored step, and $c$ is the clear share
+of the last 100 training episodes that began at the level start. Imitation is therefore turned off whenever
+$c \ge 0.2$.
+
+\textbf{Shaping from the table.} A potential $\phi(s) = 0.5\,(h_{\max} - h(\mathrm{cell}(s)))/100$ is
+defined from the table, where $h_{\max}$ is the largest entry and
+$\phi = 0$ at episode end. The term $\gamma^{k}\phi(s') - \phi(s)$ is added to the reward of
+each $k$-frame step, which leaves the optimal policy unchanged \citep{ng1999policy}.
+
+\textbf{Baselines.} Both baselines use a single-demonstration variant of robustification: the same
+pretrained network and PPO settings, restarts drawn uniformly along one demonstration, self-imitation
+seeded with the demonstration at a fixed weight $w = 0.01$, and no shaping. For the \emph{slow-clear
+  baseline}, the demonstration is the best clear found by a \emph{plain search} with twice as many
+frames (200~M). The plain search omits the action prior and the bound of \cref{eq:bound}, and it may also store
+sequences that end in mid-air. For the \emph{fast-clear
+  baseline}, the demonstration is the fastest clear of our search. The comparison of our method (\emph{ours}
+in tables and figures) with the slow-clear baseline therefore compares whole
+pipelines, and the comparison with the fast-clear baseline isolates our changes to the learner.
