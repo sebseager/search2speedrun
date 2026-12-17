@@ -6,8 +6,8 @@
 
 \textbf{Search with robustification.} In Go-Explore \citep{ecoffet2021goexplore}, an archive
 search first finds trajectories in a deterministic emulator. For each cell, the archive keeps the
-trajectory with the higher score. Robustification then trains a policy to reproduce a
-trajectory under sticky actions \citep{machado2018revisiting}. It uses PPO, a
+trajectory with the higher score, or the shorter one at equal score. Robustification then trains a
+policy to reproduce such trajectories under sticky actions \citep{machado2018revisiting}. It uses PPO, a
 self-imitation loss \citep{oh2018sil}, and the backward algorithm \citep{salimans2018montezuma},
 which moves the start of the episodes back along the demonstration as the agent succeeds.
 Backplay \citep{resnick2018backplay}, a related curriculum, compares shortest and longer
@@ -108,7 +108,7 @@ without sticky actions, and returns a \emph{search record} of three outputs (\cr
 % The main results table is declared here so that it tops the page where the experiments begin.
 \begin{table*}[t]
   \caption{Test results at 25\% sticky actions after 40~M training frames, with $n$ policies per arm: the median
-    clear time over policies (in frames), the mean clear share, and the median fpc. The last two columns
+    clear time over policies with a clear (in frames), the mean clear share, and the median fpc. The last two columns
     give the ratio of median fpc, ours over each baseline, with its \val{ci-level}\% interval, in bold where the whole
     interval is below 1. The symbol $\infty$ marks a median policy without a single clear. Levels are grouped as development (top), held-out
     (middle), and held-out with a boss fight (bottom).}

@@ -6,7 +6,7 @@
 \usepackage{hyperref}
 \usepackage[accepted]{icml2025}
 % A course report in the ICML format: the footer says so, not "Proceedings of ICML".
-\makeatletter\renewcommand{\Notice@String}{Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026.}\makeatother
+\makeatletter\renewcommand{\Notice@String}{Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026. Code: \url{https://github.com/sebseager/search2speedrun}}\makeatother
 \AtBeginDocument{\hypersetup{pdfsubject={Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026}}}
 \usepackage{amsmath}
 \usepackage{amssymb}
@@ -160,23 +160,23 @@ agents that started from scratch with one evaluation per turn.
 via an occasional falling boulder. Four of our five policies and all five of the fast-clear
 baseline's fail every test episode there, whereas all five slow-clear baseline policies
 clear the level. After 80~M frames, three of our five policies still fail to produce a clear
-(\cref{app:results}). The remaining results are for the other \val{rest-count} levels.
+(\cref{app:results}). Unless stated otherwise, results below are for the other \val{rest-count} levels.
 
 \textbf{Clear time.} Clear times follow the demonstration (\cref{tab:main,fig:frontier}).
 The level-median clear time of our policies under noise is \val{near-ours-min} to
 \val{near-ours-max}\% above the noise-free length of the fastest clear, and
-within 3\% of the fast-clear baseline's. It is \val{ctgain-restmin-slow} to \val{ctgainmax-slow}\%
+within \val{fast-within-pct}\% of the fast-clear baseline's. It is \val{ctgain-restmin-slow} to \val{ctgainmax-slow}\%
 shorter than the slow-clear baseline's on \val{ctgain-rest-count-slow} levels and
 \val{ctgain-low-slow}\% shorter on \val{ctgain-low-level-slow}. Against the in-level time of the
 TAS, our median clears range from \val{tas-pol-below-pct-max}\% shorter (\val{tas-pol-below-levels})
 to \val{tas-pol-above-pct-max}\% longer, whereas the slow-clear baseline's are \val{tas-slow-pct-min} to
 \val{tas-slow-pct-max}\% longer. On 1-1, our median clear under noise converts to \val{sb-pol-ours}
 frames in the count of SpeedrunBench. Training does shorten clears: the slow-clear baseline's
-policies are \val{slow-own-pct-min} to \val{slow-own-pct-max}\% faster than their demonstrations,
+policies are \val{slow-own-pct-min} to \val{slow-own-pct-max}\% faster than their demonstrations (all \val{slow-own-levels} levels),
 because self-imitation replaces the demonstration with the policy's own faster clears. These
 policies still remain \val{near-slow-min} to \val{near-slow-max}\% above our search's fastest clear.
 During training, our clear time is close to that of the fastest clear from the first few million
-frames, whereas the baseline's clear time decreases slowly (\cref{fig:curves}).
+frames, whereas the baseline's decreases slowly (\cref{fig:curves}).
 
 \begin{figure}[t]
   \centering
@@ -236,7 +236,7 @@ without the gate and \val{pool-abl-table} (\val{pool-abl-table-lo}--\val{pool-ab
 \section{Conclusion}
 
 Under input noise, a policy mainly inherits speed from the demonstration and learns reliability by
-training on the level, and that training is more difficult when shown a faster demonstration. On nine of ten
+training on the level, and that training is more difficult when the demonstration is faster. On nine of ten
 levels of \emph{Super Mario Land}, policies trained from the clears of a speed-directed search have
 median clears within \val{near-ours-min} to \val{near-ours-max}\% of the noise-free demonstration.
 Their fpc is lower than that of policies trained from a plain archive search on \val{ahead-slow}
@@ -244,7 +244,7 @@ levels after 40~M frames, and after 80~M frames it is lower on \val{p80-ahead} l
 on any. Their clear share on the harder levels stays below the baseline's, and most policies fail on
 the tenth level.
 
-\textbf{Limitations \& future work} The study covers one game, and the rules of the search are not
+\textbf{Limitations and future work.} The study covers one game, and the rules of the search are not
 ablated separately. The method depends on a network pretrained for 160~M frames.
 We did not try combining the two clears within a level, although the slower first clear is the more
 reliable one to follow: on 3-2, training without restarts along the fastest clear raises the clear share
