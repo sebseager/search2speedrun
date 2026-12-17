@@ -53,7 +53,7 @@
   Proximal policy optimization then trains a policy under noise from a network pretrained on other
   levels, with restarts and self-imitation along the search's clears. In experiments on \val{rest-count}
   levels, the demonstration largely sets a policy's clear time:
-  median clears are within \val{near-ours-min} to \val{near-ours-max}\% of the noise-free
+  median clears are \val{near-ours-min} to \val{near-ours-max}\% longer than the noise-free
   demonstration, and \val{ctgain-restmin-slow} to \val{ctgainmax-slow}\% shorter than those of a
   baseline trained from a plain archive search on \val{ctgain-rest-count-slow} levels. Reliability
   under noise requires training on the level itself: the pretrained networks alone clear \val{zs-clears} of
@@ -174,7 +174,7 @@ to \val{tas-pol-above-pct-max}\% longer, whereas the slow-clear baseline's are \
 frames in the count of SpeedrunBench. Training does shorten clears: the slow-clear baseline's
 policies are \val{slow-own-pct-min} to \val{slow-own-pct-max}\% faster than their demonstrations (all \val{slow-own-levels} levels),
 because self-imitation replaces the demonstration with the policy's own faster clears. These
-policies still remain \val{near-slow-min} to \val{near-slow-max}\% above our search's fastest clear.
+policies remain \val{near-slow-min} to \val{near-slow-max}\% above our search's fastest clear.
 During training, our clear time is close to that of the fastest clear from the first few million
 frames, whereas the baseline's decreases slowly (\cref{fig:curves}).
 
@@ -230,7 +230,7 @@ includes 1 on 1-2, 2-1, and 3-2 (\cref{tab:ablations}).
 \val{pool-fast-levels} levels, these three changes do not alter the fpc significantly. The
 geometric-mean ratio of our fpc to that of the fast-clear baseline, which omits all three, is
 \val{pool-fast} (\val{pool-fast-lo}--\val{pool-fast-hi}), and the interval includes 1 on every level.
-The pooled ratio to our method is \val{pool-abl-gate} (\val{pool-abl-gate-lo}--\val{pool-abl-gate-hi})
+Over \val{pool-abl-gate-levels} levels, the ratio to our method is \val{pool-abl-gate} (\val{pool-abl-gate-lo}--\val{pool-abl-gate-hi})
 without the gate and \val{pool-abl-table} (\val{pool-abl-table-lo}--\val{pool-abl-table-hi}) without the table.
 
 \section{Conclusion}
@@ -238,7 +238,7 @@ without the gate and \val{pool-abl-table} (\val{pool-abl-table-lo}--\val{pool-ab
 Under input noise, a policy mainly inherits speed from the demonstration and learns reliability by
 training on the level, and that training is more difficult when the demonstration is faster. On nine of ten
 levels of \emph{Super Mario Land}, policies trained from the clears of a speed-directed search have
-median clears within \val{near-ours-min} to \val{near-ours-max}\% of the noise-free demonstration.
+median clears \val{near-ours-min} to \val{near-ours-max}\% longer than the noise-free demonstration.
 Their fpc is lower than that of policies trained from a plain archive search on \val{ahead-slow}
 levels after 40~M frames, and after 80~M frames it is lower on \val{p80-ahead} levels and not higher
 on any. Their clear share on the harder levels stays below the baseline's, and most policies fail on

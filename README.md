@@ -40,8 +40,8 @@ uv run python tools/build_states.py states --tas-movie PATH/muggv3-supermariolan
 ```
 
 The states of 1-2, 2-1, and 2-2 are cut from the tool-assisted movie
-[TASVideos 2091M](https://tasvideos.org/2091M), which must be downloaded separately. Without `--tas-movie`,
-only the other seven states are built.
+[TASVideos 2091M](https://tasvideos.org/2091M), which must be downloaded separately.
+Without `--tas-movie`, only the other seven states are built.
 
 ## Running the pipeline
 
@@ -111,7 +111,9 @@ bash analysis/run_all.sh
 
 `run_all.sh` rebuilds the derived tables (`analysis/tables/`), the paper's tables and figures (`paper/tables/`
 and `paper/figures/`), and the paper (`paper/main.pdf`). The paper's text takes its numbers from
-`paper/tables/numbers*.tex`. To rebuild the website, run `uv run python site/build.py` (see `site/README.md`).
+`paper/tables/numbers*.tex`. Building the paper needs a TeX distribution with `latexmk`, and
+`PAPER=0 bash analysis/run_all.sh` skips that step. To rebuild the website, run
+`uv run --no-project python site/build.py` (see `site/README.md`).
 
 ## Tests
 
