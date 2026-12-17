@@ -49,7 +49,7 @@ All paths are relative to the repository root and set in `config.py`.
   outside the site's own run set: the reference points, the runs of 80 M frames, and the ablations.
 - `analysis/tables/record_<level>_s<seed>.json`: the paths of one search's first and fastest clears and of the
   plain search's clear (the search figure on the Method page; written by `analysis/fig_record.py`).
-- `results/train/*/log.jsonl`: the training logs (the training curves on the Results page). `data.py` smooths
+- `results/train/*/progress.jsonl`: the training logs (the training curves on the Results page). `data.py` smooths
   them as `analysis/fig_training.py` does.
 - `analysis/common.py`: level order and split names.
 - `results/test/`: per-episode test files (the races, and the seeds of the attempts the clips replay).
