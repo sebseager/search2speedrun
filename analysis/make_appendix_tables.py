@@ -394,10 +394,20 @@ def search_lengths(S, V):
         pct = [100 * (slow[lv] / t - 1) for lv, t in tas.items() if finite(slow.get(lv))]  # baseline policies vs. TAS
         if pct:
             V.update({"tas-slow-pct-min": f"{min(pct):.0f}", "tas-slow-pct-max": f"{max(pct):.0f}"})
-        # the slow-clear baseline's clear time against the median length of its demonstrations (percent shorter)
+        # the slow-clear baseline's clear time against the median length of its demonstrations (percent shorter),
+        # over the slow-own-levels levels where its median policy clears (all ten, 3-1 included)
         own = [100 * (1 - slow[lv] / got[(lv, 3)][0]) for lv in lvs if finite(slow.get(lv))]
         if own:
-            V.update({"slow-own-pct-min": f"{min(own):.0f}", "slow-own-pct-max": f"{max(own):.0f}"})
+            V.update({"slow-own-pct-min": f"{min(own):.0f}", "slow-own-pct-max": f"{max(own):.0f}",
+                      "slow-own-levels": str(len(own))})
+        # fast-within-pct: the largest gap between the clear times of ours and of the fast-clear baseline, over
+        # the levels other than 3-1 (percent, rounded up)
+        fast = {r["level"]: r["median_clear_time_med"] for r in S if (r["run_set"], r["network"], r["train_frames_M"],
+                r["sticky"], r["arm"]) == ("main", "pooled", 40, 0.25, "fast-clear baseline")}
+        gap = [abs(100 * (ours[lv] / fast[lv] - 1)) for lv in lvs
+               if lv != "3-1" and finite(ours.get(lv)) and finite(fast.get(lv))]
+        if gap:
+            V["fast-within-pct"] = str(math.ceil(max(gap)))
         # Level 1-1 in the units of SpeedrunBench (the traces' sb_score, lower door): sb-search-min/max (our searches
         # at 100 M frames), sb-plain-min/max (the plain searches), and sb-pol-ours (the main table's clear time
         # of ours). A clear's score is its length plus a term that only falls as the in-game timer runs down, so

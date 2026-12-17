@@ -14,7 +14,8 @@ trains a policy under sticky actions with those clears as demonstrations.
 sml/        the package: emulator wrapper, RL environment, search (rl/explore.py), PPO learner (rl/ppo.py),
             and noise test (rl/perturb.py)
 scripts/    one launcher per stage; config.sh holds the paths; examples/ has Slurm and job-pool wrappers
-tools/      build_states.py (start states), pretrained_only.py (zero-shot control), pack_results.sh
+tools/      build_states.py (start states), make_artifacts.py (policy list for the test), pretrained_only.py
+            (zero-shot control), pack_results.sh
 analysis/   tables and figures from results/
 paper/      LaTeX source, tables, and figures
 site/       generator for the website; docs/ is its output, served by GitHub Pages (see site/README.md)
@@ -46,7 +47,8 @@ only the other seven states are built.
 
 Run from the repository root. `scripts/config.sh` sets the paths (`SML_ROM`, `SML_RESULTS`, and `SML_STATES`)
 and the training device; override them in the shell or in `scripts/config.local.sh`. A launcher stops if its
-output folder exists (`REPLACE=1` moves the old folder aside). `DRY=1` prints the command without running it.
+output folder exists (`REPLACE=1` moves the old folder aside). Completed training/pretraining runs get
+skipped, and `scripts/test.sh` skips existing test files. `DRY=1` prints the command without running it.
 Each launcher's header lists its other settings.
 
 | Stage | Command | Compute |
@@ -69,14 +71,16 @@ Each launcher's header lists its other settings.
   appendix also uses `none`, `nn0`, `lo0`, and `lo1`), and `SEED` is the learner seed (0 to 9). Learner seed s
   uses search seed s mod 3 on development levels and s mod 5 on held-out levels.
 - **Test:** `STICKY` and `EPISODES` set the noise rates and the episode count. `MARK=20` tests the policy saved
-  at 20 M frames. For the zero-shot control, run `tools/pretrained_only.py LEVEL NETWORK` and then
-  `MARK=0 STICKY=0.25 scripts/test.sh results/train/LEVEL/pretrained_only/net0-s0`.
+  at 20 M frames. For the zero-shot control, run `uv run --extra rl python tools/pretrained_only.py LEVEL NETWORK`
+  and then `MARK=0 STICKY=0.25 scripts/test.sh results/train/LEVEL/pretrained_only/net<NETWORK>-s0`. The tool
+  needs the pretrained network and the run `results/train/LEVEL/ours/net0-s0`, as it copies test settings from there.
 
 Outputs go to `results/`: `search/<level>/s<seed>/`, `search_plain/<level>/s<seed>/`, `pretrain/<network>/`,
 `train/<level>/<arm>/<run>/`, and `test/<level>/<arm>/<run>/`. The search and the noise test are exactly
 reproducible. PPO runs are not bitwise reproducible across devices or torch builds.
 
-A small run of every stage takes about 20 minutes on 8 cores and writes to `minimal/`:
+A small run of every stage takes about 20 minutes on 8 cores and writes to `minimal/`. It needs the start
+states of 1-2 and 2-1, which only get built with `--tas-movie` (see Setup):
 
 ```
 export SML_RESULTS=$PWD/minimal SEARCH_WORKERS=8 SNAP=10M
@@ -117,3 +121,9 @@ uv run --extra rl --extra dev pytest
 
 The full suite takes about 15 minutes. Tests that need the ROM, the start states, or a stored policy are
 skipped when those are absent.
+
+## License
+
+The code is released under the MIT License (see `LICENSE`). The LaTeX style files in `paper/` (`icml2025.sty`,
+`icml2025.bst`, `algorithm.sty`, `algorithmic.sty`, and `fancyhdr.sty`) are third-party files under their own
+terms. *Super Mario Land* is the property of Nintendo, and the ROM is not distributed here.
